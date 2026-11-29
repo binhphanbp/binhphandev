@@ -3,6 +3,13 @@ import "@once-ui-system/core/css/tokens.css";
 import "@/resources/custom.css";
 
 import classNames from "classnames";
+import { Inter } from "next/font/google";
+
+const vnFallback = Inter({
+  variable: "--font-vn-fallback",
+  subsets: ["vietnamese", "latin-ext"],
+  display: "swap",
+});
 
 import {
   Background,
@@ -13,14 +20,7 @@ import {
   RevealFx,
   SpacingToken,
 } from "@once-ui-system/core";
-import {
-  Footer,
-  Header,
-  Providers,
-  RouteGuard,
-  SwarmFinale,
-  SwarmProvider,
-} from "@/components";
+import { Footer, Header, Providers, RouteGuard, SwarmFinale, SwarmProvider } from "@/components";
 import { baseURL, effects, fonts, style, dataStyle, home } from "@/resources";
 
 export async function generateMetadata() {
@@ -49,6 +49,7 @@ export default async function RootLayout({
         fonts.body.variable,
         fonts.label.variable,
         fonts.code.variable,
+        vnFallback.variable,
       )}
     >
       <head>
@@ -165,7 +166,7 @@ export default async function RootLayout({
           <SwarmProvider>
             <Flex fillWidth minHeight="16" s={{ hide: true }} />
             <Header />
-            <Flex zIndex={0} fillWidth padding="l" horizontal="center" flex={1}>
+            <Flex as="main" zIndex={0} fillWidth padding="l" horizontal="center" flex={1}>
               <Flex horizontal="center" fillWidth minHeight="0">
                 <RouteGuard>{children}</RouteGuard>
               </Flex>

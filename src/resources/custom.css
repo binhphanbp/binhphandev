@@ -1,4 +1,50 @@
-/* Swarm v2 Studio Global Styles */
+/* Swarm v2.5 Studio Global Styles */
+
+/* Prevent horizontal scrollbar flash when Swarm drags cards from outside viewport while keeping position: sticky intact */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* Harmonize Vietnamese diacritics on blog articles using Inter fallback right behind Geist */
+body,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+span,
+a,
+li,
+button {
+  font-family: var(--font-body), var(--font-vn-fallback), sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4,
+[class*="display-"],
+[class*="heading-"] {
+  font-family: var(--font-heading), var(--font-vn-fallback), sans-serif;
+}
+
+code,
+pre {
+  font-family: var(--font-code), monospace;
+}
+
+/* Keep anchored headings cleanly visible below the sticky top navigation bar */
+h1[id],
+h2[id],
+h3[id],
+h4[id],
+section[id],
+div[id] {
+  scroll-margin-top: 92px;
+}
 
 [data-swarm-unbuilt="true"] {
   opacity: 0 !important;
@@ -17,7 +63,12 @@ html[data-swarm-autoscroll="true"] body {
   scroll-behavior: auto !important;
 }
 
-/* Hide underlying page chrome while Entrance Gate is open */
+/* Lock scroll and hide underlying page chrome while Entrance Gate is open */
+html[data-swarm-gate="true"],
+html[data-swarm-gate="true"] body {
+  overflow: hidden !important;
+}
+
 html[data-swarm-gate="true"] header,
 html[data-swarm-gate="true"] main,
 html[data-swarm-gate="true"] footer,

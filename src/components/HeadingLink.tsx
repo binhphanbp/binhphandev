@@ -62,6 +62,7 @@ export const HeadingLink: React.FC<HeadingLinkProps> = ({ id, level, children, s
         icon="openLink"
         variant="ghost"
         tooltip="Copy"
+        aria-label="Copy section link"
         tooltipPosition="right"
       />
     </Flex>

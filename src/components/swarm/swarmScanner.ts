@@ -113,8 +113,8 @@ export function scanGranularSections(): SwarmSectionGroup[] {
     return a.docLeft - b.docLeft;
   });
 
-  // Cap to 64 granular pieces so even very long pages stay crisp and 60fps
-  const capped = withCoords.slice(0, 64);
+  // Cap to 96 granular pieces so even long articles include Finale & Footer while staying crisp at 60fps
+  const capped = withCoords.slice(0, 96);
 
   // Cluster pieces into cohesive visual sections (honoring [data-swarm-section] & >165px gaps)
   const sections: SwarmSectionGroup[] = [];

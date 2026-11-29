@@ -1593,6 +1593,7 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (typeof window !== "undefined") {
       window.sessionStorage.setItem(GATE_SESSION_KEY, "1");
       window.sessionStorage.setItem(MODE_SESSION_KEY, "present");
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     }
     setGateClosing(true);
     window.setTimeout(() => {

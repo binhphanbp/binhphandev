@@ -4,11 +4,9 @@ import { about, baseURL, person, work } from "@/resources";
 import { formatDate } from "@/utils/formatDate";
 import { getPosts } from "@/utils/utils";
 import {
-  Avatar,
   AvatarGroup,
-  Button,
+  Carousel,
   Column,
-  Flex,
   Heading,
   Line,
   Media,
@@ -47,7 +45,8 @@ export async function generateMetadata({
     title: post.metadata.title,
     description: post.metadata.summary,
     baseURL: baseURL,
-    image: post.metadata.image || `/api/og/generate?title=${post.metadata.title}`,
+    image:
+      post.metadata.image || `/api/og/generate?title=${encodeURIComponent(post.metadata.title)}`,
     path: `${work.path}/${post.slug}`,
   });
 }
@@ -93,8 +92,8 @@ export default async function Project({
         }}
       />
       <Column maxWidth="s" gap="16" horizontal="center" align="center">
-        <SmartLink href="/work">
-          <Text variant="label-strong-m">Projects</Text>
+        <SmartLink prefixIcon="arrowLeft" href="/work">
+          <Text variant="label-strong-m">All projects</Text>
         </SmartLink>
         <Text variant="body-default-xs" onBackground="neutral-weak" marginBottom="12">
           {post.metadata.publishedAt && formatDate(post.metadata.publishedAt)}
@@ -120,16 +119,28 @@ export default async function Project({
           </Text>
         </Row>
       </Row>
-      {post.metadata.images.length > 0 && (
+      {post.metadata.images.length > 1 ? (
         <div data-swarm-piece="drag" style={{ width: "100%" }}>
-          <Media
-            priority
-            aspectRatio="16 / 9"
-            radius="m"
-            alt={post.metadata.title}
-            src={post.metadata.images[0]}
+          <Carousel
+            sizes="(max-width: 960px) 100vw, 960px"
+            items={post.metadata.images.map((image, idx) => ({
+              slide: image,
+              alt: `${post.metadata.title} – screen ${idx + 1}`,
+            }))}
           />
         </div>
+      ) : (
+        post.metadata.images.length === 1 && (
+          <div data-swarm-piece="drag" style={{ width: "100%" }}>
+            <Media
+              priority
+              aspectRatio="16 / 9"
+              radius="m"
+              alt={post.metadata.title}
+              src={post.metadata.images[0]}
+            />
+          </div>
+        )
       )}
       <Column style={{ margin: "auto" }} as="article" maxWidth="xs">
         <CustomMDX source={post.content} />
