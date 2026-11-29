@@ -100,7 +100,7 @@ const about: About = {
   },
   calendar: {
     display: false,
-    link: "https://cal.com",
+    link: "",
   },
   intro: {
     display: true,

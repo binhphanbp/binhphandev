@@ -1,11 +1,12 @@
 "use client";
 
-import { Avatar, Card, Column, Media, Row, Text } from "@once-ui-system/core";
 import { person } from "@/resources";
 import { formatDate } from "@/utils/formatDate";
+import type { PostItem } from "@/utils/utils";
+import { Avatar, Card, Column, Media, Row, Text } from "@once-ui-system/core";
 
 interface PostProps {
-  post: any;
+  post: PostItem;
   thumbnail: boolean;
   direction?: "row" | "column";
 }

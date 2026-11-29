@@ -1,26 +1,69 @@
-import { ImageResponse } from "next/og";
+import fs from "node:fs";
+import path from "node:path";
 import { baseURL, person } from "@/resources";
+import { ImageResponse } from "next/og";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request) {
-  let url = new URL(request.url);
-  let title = url.searchParams.get("title") || "Portfolio";
-
-  async function loadGoogleFont(font: string) {
-    const url = `https://fonts.googleapis.com/css2?family=${font}`;
-    const css = await (await fetch(url)).text();
-    const resource = css.match(/src: url\((.+)\) format\('(opentype|truetype)'\)/);
-
-    if (resource) {
-      const response = await fetch(resource[1]);
-      if (response.status == 200) {
-        return await response.arrayBuffer();
-      }
-    }
-
-    throw new Error("failed to load font data");
+function loadLocalAvatarDataUri(): string | null {
+  try {
+    const relativePath = person.avatar.replace(/^\/+/, "");
+    const absPath = path.join(process.cwd(), "public", relativePath);
+    if (!fs.existsSync(absPath)) return null;
+    const ext = path.extname(absPath).toLowerCase();
+    const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+    const base64 = fs.readFileSync(absPath).toString("base64");
+    return `data:${mime};base64,${base64}`;
+  } catch {
+    return null;
   }
+}
+
+async function loadGoogleFont(font: string): Promise<ArrayBuffer | null> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const cssRes = await fetch(`https://fonts.googleapis.com/css2?family=${font}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    if (!cssRes.ok) return null;
+
+    const css = await cssRes.text();
+    const resource = css.match(/src: url\(([^)]+)\) format\('(opentype|truetype)'\)/);
+    if (!resource) return null;
+
+    const fontRes = await fetch(resource[1]);
+    if (fontRes.status === 200) {
+      return await fontRes.arrayBuffer();
+    }
+  } catch {
+    // Gracefully fall back if Google Fonts is unreachable
+  }
+  return null;
+}
+
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const rawTitle = (url.searchParams.get("title") || `${person.name}'s Portfolio`).trim();
+  const title = rawTitle.slice(0, 120);
+  const avatarSrc = loadLocalAvatarDataUri() ?? `${baseURL}${person.avatar}`;
+
+  const [interFont, geistFont] = await Promise.all([
+    loadGoogleFont("Inter:wght@600"),
+    loadGoogleFont("Geist:wght@600"),
+  ]);
+
+  const fonts: { name: string; data: ArrayBuffer; style: "normal" }[] = [];
+  if (geistFont) {
+    fonts.push({ name: "Geist", data: geistFont, style: "normal" });
+  }
+  if (interFont) {
+    fonts.push({ name: "Inter", data: interFont, style: "normal" });
+  }
+
+  const titleFontSize = title.length > 52 ? "4rem" : title.length > 32 ? "5rem" : "6rem";
+  const titleLineHeight = title.length > 52 ? "5rem" : title.length > 32 ? "6.2rem" : "7.2rem";
 
   return new ImageResponse(
     <div
@@ -28,8 +71,9 @@ export async function GET(request: Request) {
         display: "flex",
         width: "100%",
         height: "100%",
-        padding: "6rem",
-        background: "#151515",
+        padding: "5.5rem",
+        background: "linear-gradient(135deg, #090d16 0%, #111827 100%)",
+        fontFamily: fonts.length > 0 ? "Geist, Inter, sans-serif" : "sans-serif",
       }}
     >
       <div
@@ -37,19 +81,18 @@ export async function GET(request: Request) {
           display: "flex",
           flexDirection: "column",
           justifyContent: "center",
-          gap: "4rem",
+          gap: "3.5rem",
           fontStyle: "normal",
           color: "white",
+          width: "100%",
         }}
       >
         <span
           style={{
-            padding: "1rem",
-            fontSize: "6rem",
-            lineHeight: "8rem",
-            letterSpacing: "-0.05em",
-            whiteSpace: "wrap",
-            textWrap: "balance",
+            fontSize: titleFontSize,
+            lineHeight: titleLineHeight,
+            letterSpacing: "-0.04em",
+            whiteSpace: "pre-wrap",
             overflow: "hidden",
           }}
         >
@@ -59,16 +102,18 @@ export async function GET(request: Request) {
           style={{
             display: "flex",
             alignItems: "center",
-            gap: "5rem",
+            gap: "3.5rem",
           }}
         >
           <img
-            src={baseURL + person.avatar}
+            src={avatarSrc}
+            alt={person.name}
             style={{
-              width: "12rem",
-              height: "12rem",
+              width: "10.5rem",
+              height: "10.5rem",
               objectFit: "cover",
               borderRadius: "100%",
+              border: "3px solid rgba(34, 211, 238, 0.45)",
             }}
           />
           <div
@@ -80,21 +125,19 @@ export async function GET(request: Request) {
           >
             <span
               style={{
-                fontSize: "4.5rem",
-                lineHeight: "4.5rem",
+                fontSize: "4rem",
+                lineHeight: "4.2rem",
                 whiteSpace: "pre-wrap",
-                textWrap: "balance",
               }}
             >
               {person.name}
             </span>
             <span
               style={{
-                fontSize: "2.5rem",
+                fontSize: "2.25rem",
                 lineHeight: "2.5rem",
                 whiteSpace: "pre-wrap",
-                textWrap: "balance",
-                opacity: "0.6",
+                color: "#67e8f9",
               }}
             >
               {person.role}
@@ -106,13 +149,7 @@ export async function GET(request: Request) {
     {
       width: 1280,
       height: 720,
-      fonts: [
-        {
-          name: "Geist",
-          data: await loadGoogleFont("Geist:wght@400"),
-          style: "normal",
-        },
-      ],
+      ...(fonts.length > 0 ? { fonts } : {}),
     },
   );
 }

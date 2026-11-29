@@ -1,98 +1,107 @@
-import { NextResponse } from 'next/server';
+import { assertSafeExternalUrl } from "@/utils/urlSafety";
+import { NextResponse } from "next/server";
 
-export const runtime = 'edge';
+const MAX_HTML_CHARS = 250_000;
+const FETCH_TIMEOUT_MS = 5000;
 
 function decodeHTMLEntities(text: string): string {
-  return text.replace(/&(#?[a-zA-Z0-9]+);/g, (match, entity) => {
-    const entities: { [key: string]: string } = {
-      'amp': '&',
-      'lt': '<',
-      'gt': '>',
-      'quot': '"',
-      'apos': "'",
-      '#x27': "'",
-      '#39': "'",
-      '#x26': '&',
-      '#38': '&'
+  return text.replace(/&(#?[a-zA-Z0-9]+);/g, (match, entity: string) => {
+    const entities: Record<string, string> = {
+      amp: "&",
+      lt: "<",
+      gt: ">",
+      quot: '"',
+      apos: "'",
+      "#x27": "'",
+      "#39": "'",
+      "#x26": "&",
+      "#38": "&",
     };
-    
-    if (entity.startsWith('#')) {
-      const code = entity.startsWith('#x') ? 
-        parseInt(entity.slice(2), 16) : 
-        parseInt(entity.slice(1), 10);
-      return String.fromCharCode(code);
+
+    if (entity.startsWith("#")) {
+      const code = entity.startsWith("#x")
+        ? Number.parseInt(entity.slice(2), 16)
+        : Number.parseInt(entity.slice(1), 10);
+      if (Number.isNaN(code) || code < 0 || code > 0x10ffff) return match;
+      return String.fromCodePoint(code);
     }
-    
+
     return entities[entity] || match;
   });
 }
 
-async function fetchWithTimeout(url: string, timeout = 5000) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
-
-  try {
-    const response = await fetch(url, { 
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'bot'
-      }
-    });
-    clearTimeout(timeoutId);
-    return response;
-  } catch (error) {
-    clearTimeout(timeoutId);
-    throw error;
-  }
-}
-
-async function extractMetadata(html: string) {
+function extractMetadata(html: string) {
   const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-  const descMatch = html.match(/<meta[^>]*name="description"[^>]*content="([^"]+)"[^>]*>/i) 
-    || html.match(/<meta[^>]*content="([^"]+)"[^>]*name="description"[^>]*>/i)
-    || html.match(/<meta[^>]*property="og:description"[^>]*content="([^"]+)"[^>]*>/i);
-  const imageMatch = html.match(/<meta[^>]*property="og:image"[^>]*content="([^"]+)"[^>]*>/i)
-    || html.match(/<meta[^>]*content="([^"]+)"[^>]*property="og:image"[^>]*>/i);
+  const descMatch =
+    html.match(/<meta[^>]*name="description"[^>]*content="([^"]+)"[^>]*>/i) ||
+    html.match(/<meta[^>]*content="([^"]+)"[^>]*name="description"[^>]*>/i) ||
+    html.match(/<meta[^>]*property="og:description"[^>]*content="([^"]+)"[^>]*>/i);
+  const imageMatch =
+    html.match(/<meta[^>]*property="og:image"[^>]*content="([^"]+)"[^>]*>/i) ||
+    html.match(/<meta[^>]*content="([^"]+)"[^>]*property="og:image"[^>]*>/i);
 
-  const title = titleMatch?.[1]?.trim() || '';
-  const description = descMatch?.[1]?.trim() || '';
-  const image = imageMatch?.[1]?.trim() || '';
+  const title = titleMatch?.[1]?.trim() || "";
+  const description = descMatch?.[1]?.trim() || "";
+  const image = imageMatch?.[1]?.trim() || "";
 
   return {
     title: decodeHTMLEntities(title),
     description: decodeHTMLEntities(description),
-    image: image,
+    image,
   };
 }
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const url = searchParams.get('url');
+  const rawUrl = searchParams.get("url");
 
-  if (!url) {
-    return NextResponse.json({ error: 'URL is required' }, { status: 400 });
+  if (!rawUrl) {
+    return NextResponse.json({ error: "URL is required" }, { status: 400 });
   }
 
+  let safeUrl: URL;
   try {
-    const response = await fetchWithTimeout(url);
-    
+    safeUrl = await assertSafeExternalUrl(rawUrl);
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "URL not allowed" },
+      { status: 400 },
+    );
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(safeUrl.toString(), {
+      signal: controller.signal,
+      redirect: "error",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; PortfolioMetadataBot/1.0)",
+      },
+    });
+    clearTimeout(timeoutId);
+
     if (!response.ok) {
-      throw new Error(`Failed to fetch URL: ${response.status}`);
+      return NextResponse.json(
+        { error: `Failed to fetch URL: ${response.status}` },
+        { status: 502 },
+      );
     }
 
-    const html = await response.text();
-    const metadata = await extractMetadata(html);
+    const html = (await response.text()).slice(0, MAX_HTML_CHARS);
+    const metadata = extractMetadata(html);
 
     return NextResponse.json({
       ...metadata,
-      url,
+      url: safeUrl.toString(),
     });
   } catch (error) {
-    console.error('Error fetching metadata:', error instanceof Error ? error.message : String(error));
-    
-    return NextResponse.json({ 
-      error: 'Failed to fetch metadata',
-      message: error instanceof Error ? error.message : 'Unknown error occurred',
-    }, { status: 500 });
+    clearTimeout(timeoutId);
+    console.error(
+      "Error fetching metadata:",
+      error instanceof Error ? error.message : String(error),
+    );
+    return NextResponse.json({ error: "Failed to fetch metadata" }, { status: 502 });
   }
 }

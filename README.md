@@ -1,91 +1,34 @@
-# Magic Portfolio
+# Binh Phan — Frontend Developer Portfolio
 
-Magic Portfolio is a simple, clean, beginner-friendly portfolio template. It supports an MDX-based content system for projects and blog posts, an about / CV page and a gallery.
+Personal portfolio website for **Binh Phan** (`Frontend Developer`), featuring the **Swarm v2.5 Studio** collaborative multi-cursor build choreography, hands-off Auto-scroll, Web Audio ambient soundscape, interactive project carousels, blog stories, and photo gallery.
 
-View the demo [here](https://demo.magic-portfolio.com).
+**Live site:** [https://binhphandev.vercel.app](https://binhphandev.vercel.app)
 
-![Magic Portfolio](public/images/og/home.jpg)
+## Tech Stack
 
-## Getting started
+- **Framework:** Next.js 16 (App Router, Turbopack, SSG) & React 19
+- **Language & Styling:** TypeScript (strict), SCSS Modules, `@once-ui-system/core`
+- **Content:** MDX (`next-mdx-remote`, `gray-matter`) for case studies (`src/app/work/projects`) and articles (`src/app/blog/posts`)
+- **Formatting & Linting:** Biome (`biome.json`)
 
-**1. Clone the repository**
-```
-git clone https://github.com/once-ui-system/magic-portfolio.git
-```
+## Key Features
 
-**2. Install dependencies**
-```
-npm install
-```
+- **Swarm v2.5 Multi-Cursor Engine (`src/components/swarm/`):** 8 collaborative Figma-style cursors on desktop (4 on mobile) with 3-stage `approach → click → 1:1 lock` physics, live `Range.getClientRects()` caret tracking, Figma Smart Alignment Guides, Web Audio procedural felt-piano soundtrack, and custom `"You"` multiplayer cursor.
+- **Hands-Off Auto-Scroll & Interactive Controls:** Entrance Gate (`Enter`, `Enter without sound`, `View final design`), unified floating HUD (`Equalizer` + `Pause / Auto scroll`), and automatic pause on wheel, keyboard, touch, or Table of Contents navigation.
+- **Responsive & Accessible UI:** Dark/Light mode parity, Vietnamese + English typography (`Geist` + `Inter` fallback), dynamic OpenGraph cards (`/api/og/generate`), RSS feed (`/api/rss`), `sitemap.xml`, and `robots.txt`.
 
-**3. Run dev server**
-```
-npm run dev
-```
+## Scripts
 
-**4. Edit config**
-```
-src/resources/once-ui.config.js
-```
-
-**5. Edit content**
-```
-src/resources/content.js
+```bash
+npm install        # Install dependencies
+npm run dev        # Start local development server
+npm run build      # Create optimized production build
+npm run start      # Start compiled production server
+npm run typecheck  # Run TypeScript strict type-checking
+npm run lint       # Run Biome lint, import, and format checks
+npm run format     # Auto-format and fix safe Biome issues in src/
 ```
 
-**6. Create blog posts / projects**
-```
-Add a new .mdx file to src/app/blog/posts or src/app/work/projects
-```
+## Attribution
 
-Magic Portfolio was built with [Once UI](https://once-ui.com) for [Next.js](https://nextjs.org). It requires Node.js v18.17+.
-
-## Documentation
-
-Docs available at: [docs.once-ui.com](https://docs.once-ui.com/docs/magic-portfolio/quick-start)
-
-## Features
-
-### Once UI
-- All tokens, components & features of [Once UI](https://once-ui.com)
-
-### SEO
-- Automatic open-graph and X image generation with next/og
-- Automatic schema and metadata generation based on the content file
-
-### Design
-- Responsive layout optimized for all screen sizes
-- Timeless design without heavy animations and motion
-- Endless customization options through [data attributes](https://once-ui.com/docs/theming)
-
-### Content
-- Render sections conditionally based on the content file
-- Enable or disable pages for blog, work, gallery and about / CV
-- Generate and display social links automatically
-- Set up password protection for URLs
-
-### Localization
-- A localized, earlier version of Magic Portfolio is available with the next-intl library
-- To use localization, switch to the 'i18n' branch
-
-## Creators
-
-Lorant One: [Threads](https://www.threads.net/@lorant.one) / [LinkedIn](https://www.linkedin.com/in/lorant-one/)
-
-## Get involved
-
-- Join the Design Engineers Club on [Discord](https://discord.com/invite/5EyAQ4eNdS) and share your project with us!
-- Deployed your docs? Share it on the [Once UI Hub](https://once-ui.com/hub) too! We feature our favorite apps on our landing page.
-
-## License
-
-Distributed under the CC BY-NC 4.0 License.
-- Attribution is required.
-- Commercial usage is not allowed.
-- You can extend the license to [Dopler CC](https://dopler.app/license) by purchasing a [Once UI Pro](https://once-ui.com/pricing) license.
-
-See `LICENSE.txt` for more information.
-
-## Deploy with Vercel
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fonce-ui-system%2Fmagic-portfolio&project-name=portfolio&repository-name=portfolio&redirect-url=https%3A%2F%2Fgithub.com%2Fonce-ui-system%2Fmagic-portfolio&demo-title=Magic%20Portfolio&demo-description=Showcase%20your%20designers%20or%20developer%20portfolio&demo-url=https%3A%2F%2Fdemo.magic-portfolio.com&demo-image=%2F%2Fraw.githubusercontent.com%2Fonce-ui-system%2Fmagic-portfolio%2Fmain%2Fpublic%2Fimages%2Fog%2Fhome.jpg)
+Built on top of the [Once UI Magic Portfolio](https://once-ui.com) design system foundation (CC BY-NC 4.0).

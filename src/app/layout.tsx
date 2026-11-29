@@ -11,17 +11,17 @@ const vnFallback = Inter({
   display: "swap",
 });
 
+import { Footer, Header, Providers, RouteGuard, SwarmFinale, SwarmProvider } from "@/components";
+import { baseURL, dataStyle, effects, fonts, home, style } from "@/resources";
 import {
   Background,
   Column,
   Flex,
   Meta,
-  opacity,
   RevealFx,
-  SpacingToken,
+  type SpacingToken,
+  type opacity,
 } from "@once-ui-system/core";
-import { Footer, Header, Providers, RouteGuard, SwarmFinale, SwarmProvider } from "@/components";
-import { baseURL, effects, fonts, style, dataStyle, home } from "@/resources";
 
 export async function generateMetadata() {
   return Meta.generate({
@@ -55,6 +55,7 @@ export default async function RootLayout({
       <head>
         <script
           id="theme-init"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: Static pre-paint theme bootstrap with serialized config tokens
           dangerouslySetInnerHTML={{
             __html: `
               (function() {

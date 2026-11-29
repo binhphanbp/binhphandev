@@ -1,16 +1,12 @@
 export function formatDate(date: string, includeRelative = false) {
   const currentDate = new Date();
+  const normalizedDate = date.includes("T") ? date : `${date}T00:00:00`;
 
-  if (!date.includes("T")) {
-    date = `${date}T00:00:00`;
-  }
-
-  const targetDate = new Date(date);
+  const targetDate = new Date(normalizedDate);
   const timeDifference = currentDate.getTime() - targetDate.getTime();
   const daysAgo = Math.floor(timeDifference / (1000 * 60 * 60 * 24));
   const hoursAgo = Math.floor(timeDifference / (1000 * 60 * 60));
   const minutesAgo = Math.floor(timeDifference / (1000 * 60));
-  const secondsAgo = Math.floor(timeDifference / 1000);
 
   let formattedDate = "";
 
