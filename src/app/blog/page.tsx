@@ -4,13 +4,23 @@ import { baseURL, blog, person } from "@/resources";
 import { Column, Heading, Meta, Schema } from "@once-ui-system/core";
 
 export async function generateMetadata() {
-  return Meta.generate({
+  const baseMeta = Meta.generate({
     title: blog.title,
     description: blog.description,
     baseURL: baseURL,
     image: `/api/og/generate?title=${encodeURIComponent(blog.title)}`,
     path: blog.path,
   });
+
+  return {
+    ...baseMeta,
+    alternates: {
+      ...baseMeta.alternates,
+      types: {
+        "application/rss+xml": `${baseURL}/api/rss`,
+      },
+    },
+  };
 }
 
 export default function Blog() {

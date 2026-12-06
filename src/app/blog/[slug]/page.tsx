@@ -132,7 +132,7 @@ export default async function Blog({ params }: { params: Promise<{ slug: string 
               />
             </div>
           )}
-          <Column as="article" maxWidth="s">
+          <Column as="article" lang="vi" maxWidth="s">
             <CustomMDX source={post.content} />
           </Column>
 

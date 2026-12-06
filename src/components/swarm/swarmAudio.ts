@@ -4,6 +4,26 @@ type WebkitWindow = Window & {
   webkitAudioContext?: typeof AudioContext;
 };
 
+const MUSIC_STORAGE_KEY = "bp-swarm-music";
+
+function safeLocalGet(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeLocalSet(key: string, value: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors in restricted iframes or private browsing modes
+  }
+}
+
 // Soothing felt-piano / warm Rhodes chord progression (Fmaj9 -> Cmaj9 -> Am9 -> G6add9)
 const CHORD_PROGRESSION: number[][] = [
   [174.61, 220.0, 261.63, 329.63, 392.0],
@@ -21,21 +41,30 @@ class SwarmAudioEngine {
   private musicTimer: number | null = null;
   private chordIndex = 0;
   private sparkleIndex = 0;
-  private enabled = false;
+  private preference = false;
+  private active = false;
   private lastKeyAt = 0;
   private lastPopAt = 0;
 
+  /** Read saved sound preference without falsely reporting audio as actively playing. */
   public init(): boolean {
-    if (typeof window === "undefined") return false;
-    const saved = window.localStorage.getItem("bp-swarm-music");
+    const saved = safeLocalGet(MUSIC_STORAGE_KEY);
     if (saved !== null) {
-      this.enabled = saved === "true";
+      this.preference = saved === "true";
     }
-    return this.enabled;
+    return this.isPlaying();
+  }
+
+  public hasSavedPreference(): boolean {
+    return this.preference;
+  }
+
+  public isPlaying(): boolean {
+    return this.active && this.ctx !== null && this.ctx.state === "running";
   }
 
   public isEnabled(): boolean {
-    return this.enabled;
+    return this.active;
   }
 
   private ensureContext(): AudioContext | null {
@@ -53,19 +82,29 @@ class SwarmAudioEngine {
       }
     }
     if (this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
+      this.ctx
+        .resume()
+        .then(() => {
+          if (this.active && document.visibilityState === "visible") {
+            this.playWarmChord();
+          }
+        })
+        .catch(() => {});
     }
     return this.ctx;
   }
 
-  public startMusic(): void {
-    this.enabled = true;
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("bp-swarm-music", "true");
-    }
+  public startMusic(): boolean {
+    this.preference = true;
+    this.active = true;
+    safeLocalSet(MUSIC_STORAGE_KEY, "true");
+
     try {
       const ctx = this.ensureContext();
-      if (!ctx || !this.masterGain) return;
+      if (!ctx || !this.masterGain) {
+        this.active = false;
+        return false;
+      }
 
       const now = Math.max(0, ctx.currentTime);
       this.masterGain.gain.cancelScheduledValues(now);
@@ -73,23 +112,26 @@ class SwarmAudioEngine {
       this.masterGain.gain.linearRampToValueAtTime(0.55, now + 1.2);
 
       if (this.musicTimer === null && typeof window !== "undefined") {
-        this.playWarmChord();
+        if (ctx.state === "running") {
+          this.playWarmChord();
+        }
         this.musicTimer = window.setInterval(() => {
-          if (this.enabled && document.visibilityState === "visible") {
+          if (this.active && document.visibilityState === "visible") {
             this.playWarmChord();
           }
         }, 3600);
       }
+      return true;
     } catch {
-      // Never allow browser audio constraints to interrupt UI transitions
+      this.active = false;
+      return false;
     }
   }
 
   public stopMusic(): void {
-    this.enabled = false;
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("bp-swarm-music", "false");
-    }
+    this.preference = false;
+    this.active = false;
+    safeLocalSet(MUSIC_STORAGE_KEY, "false");
     if (this.musicTimer !== null && typeof window !== "undefined") {
       window.clearInterval(this.musicTimer);
       this.musicTimer = null;
@@ -107,12 +149,19 @@ class SwarmAudioEngine {
   }
 
   public toggle(): boolean {
-    if (this.enabled) {
+    if (this.isPlaying() || (this.active && this.musicTimer !== null)) {
       this.stopMusic();
-    } else {
-      this.startMusic();
+      return false;
     }
-    return this.enabled;
+    return this.startMusic();
+  }
+
+  public dispose(): void {
+    if (this.musicTimer !== null && typeof window !== "undefined") {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    this.active = false;
   }
 
   private playWarmChord(): void {
@@ -168,7 +217,7 @@ class SwarmAudioEngine {
   }
 
   public playKeyTick(): void {
-    if (!this.enabled || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
+    if (!this.active || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
     const nowMs = performance.now();
     if (nowMs - this.lastKeyAt < 52) return;
     this.lastKeyAt = nowMs;
@@ -192,7 +241,7 @@ class SwarmAudioEngine {
   }
 
   public playSparklePop(): void {
-    if (!this.enabled || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
+    if (!this.active || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
     const nowMs = performance.now();
     if (nowMs - this.lastPopAt < 75) return;
     this.lastPopAt = nowMs;

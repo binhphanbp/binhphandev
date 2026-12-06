@@ -236,5 +236,7 @@ export interface Gallery extends BasePageConfig {
     alt: string;
     /** Image orientation (horizontal/vertical) */
     orientation: string;
+    /** Optional natural CSS aspect-ratio string (e.g. "4 / 3", "3 / 2", "1 / 1") */
+    aspectRatio?: string;
   }>;
 }

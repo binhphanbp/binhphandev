@@ -73,7 +73,14 @@ function getMDXData(dir: string): PostItem[] {
   });
 }
 
-export function getPosts(customPath = ["", "", "", ""]): PostItem[] {
-  const postsDir = path.join(process.cwd(), ...customPath);
-  return getMDXData(postsDir);
+export function getPosts(customPath = ["src", "app", "blog", "posts"]): PostItem[] {
+  const key = customPath.join("/");
+  if (key === "src/app/blog/posts") {
+    return getMDXData(path.join(process.cwd(), "src", "app", "blog", "posts"));
+  }
+  if (key === "src/app/work/projects") {
+    return getMDXData(path.join(process.cwd(), "src", "app", "work", "projects"));
+  }
+  const normalized = customPath.filter((seg) => seg && seg !== "src" && seg !== "app");
+  return getMDXData(path.join(process.cwd(), "src", "app", ...normalized));
 }

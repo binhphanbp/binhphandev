@@ -15,6 +15,7 @@ export default function Post({ post, thumbnail, direction }: PostProps) {
   return (
     <Card
       fillWidth
+      lang="vi"
       key={post.slug}
       href={`/blog/${post.slug}`}
       transition="micro-medium"

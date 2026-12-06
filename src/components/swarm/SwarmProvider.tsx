@@ -39,6 +39,24 @@ export function useSwarm(): SwarmContextValue {
 const GATE_SESSION_KEY = "bp_swarm_gate_v2";
 const MODE_SESSION_KEY = "bp_swarm_mode_v2";
 
+function safeSessionGet(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSessionSet(key: string, value: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors in restricted iframes or private browsing modes
+  }
+}
+
 // Figma stemmed arrow SVG path (18x22)
 const FIGMA_ARROW_PATH = "M1.5 1.5v16.2l4.3-4.1 2.9 6.6 3-1.3-2.9-6.5h6z";
 
@@ -120,7 +138,11 @@ function preferredSkillForKind(kind: SwarmSlotKind): SwarmSkill {
 function isFullscreenModalOpen(): boolean {
   if (typeof document === "undefined") return false;
   if (document.body.style.overflow === "hidden") return true;
-  return document.querySelector(".cursor-zoom-out, [aria-modal='true'], [role='dialog']") !== null;
+  return (
+    document.querySelector(
+      ".cursor-zoom-out, [aria-modal='true']:not([data-swarm-gate-dialog='true']), [role='dialog']:not([data-swarm-gate-dialog='true'])",
+    ) !== null
+  );
 }
 
 function findTextStyleHost(el: HTMLElement): HTMLElement {
@@ -402,6 +424,10 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const fxBudgetRef = useRef<number>(0);
   const sharedRangeRef = useRef<Range | null>(null);
   const styleSyncEpochRef = useRef<number>(1);
+  const gateTimerRef = useRef<number | null>(null);
+  const gateClosingRef = useRef<boolean>(false);
+  const gateOverlayRef = useRef<HTMLDialogElement | null>(null);
+  const gateEnterBtnRef = useRef<HTMLButtonElement | null>(null);
   const userPointerRef = useRef<{ x: number; y: number; active: boolean }>({
     x: -999,
     y: -999,
@@ -674,7 +700,7 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setBuildProgress(0);
       setIsComplete(allSlotRuntimes.length === 0);
       setMode("build");
-      window.sessionStorage.setItem(MODE_SESSION_KEY, "build");
+      safeSessionSet(MODE_SESSION_KEY, "build");
       setAutoScrolling(startAutoScroll);
     },
     [cleanupBuildArtifacts, ensureAgentsMounted],
@@ -709,8 +735,8 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
-    const seenGate = window.sessionStorage.getItem(GATE_SESSION_KEY);
-    const savedMode = window.sessionStorage.getItem(MODE_SESSION_KEY) as SwarmMode | null;
+    const seenGate = safeSessionGet(GATE_SESSION_KEY);
+    const savedMode = safeSessionGet(MODE_SESSION_KEY) as SwarmMode | null;
 
     if (!seenGate) {
       cleanupBuildArtifacts();
@@ -740,13 +766,21 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ]);
 
   // Master 60fps Multi-Cursor Physics, Approach-Click-Lock, Smart Guides & Auto-Scroll Loop
+  // Only active during "gate" or "build" modes — zero rAF wakeups in static "present" mode
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (mode !== "gate" && mode !== "build") return;
+
     let rafId = 0;
     let lastNow = performance.now();
     let lastProgressReport = -1;
 
     const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
+
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       const nowSec = now / 1000;
@@ -888,6 +922,24 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             continue;
           }
           if (sr.state === "pending") continue;
+
+          // If viewport shrank from desktop -> mobile (<640px), hand off or fast-complete slots owned by hidden agents
+          if ((sr.state === "approaching" || sr.state === "active") && sr.agentId >= maxAgents) {
+            const replacement = claimFreeAgentForSlot(agents, sr, maxAgents);
+            if (replacement) {
+              sr.agentId = replacement.spec.id;
+              sr.reservedAgentId = replacement.spec.id;
+              replacement.busySlotId = sr.slot.id;
+              replacement.scoutSlotId = null;
+              replacement.fromX = replacement.x;
+              replacement.fromY = replacement.y;
+              replacement.targetLabelAlpha = 1;
+            } else {
+              sr.agentId = -1;
+              sr.state = "active";
+              sr.t = 1;
+            }
+          }
 
           const rect = sr.slot.el.getBoundingClientRect();
           const scrolledPast = rect.bottom < 36;
@@ -1425,9 +1477,22 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       rafId = window.requestAnimationFrame(tick);
     };
 
+    const onVisibilityChange = () => {
+      if (!document.hidden && rafId === 0) {
+        lastNow = performance.now();
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [activateSection]);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [activateSection, mode]);
 
   // Custom User Multiplayer Cursor ("You") + Manual Scroll Auto-Pause Listeners
   useEffect(() => {
@@ -1527,8 +1592,20 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     };
 
+    const syncOverlayVisibility = () => {
+      const modalOpen = isFullscreenModalOpen();
+      const hideUserCursor = modalOpen || window.innerWidth <= 768;
+      if (userCursorLayerRef.current) {
+        userCursorLayerRef.current.style.opacity = hideUserCursor ? "0" : "1";
+      }
+      if (hideUserCursor) {
+        document.documentElement.removeAttribute("data-custom-cursor");
+      }
+    };
+
     const onStyleInvalidate = () => {
       styleSyncEpochRef.current += 1;
+      syncOverlayVisibility();
     };
 
     const themeObserver = new MutationObserver(onStyleInvalidate);
@@ -1536,6 +1613,15 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       attributes: true,
       attributeFilter: ["data-theme", "class"],
     });
+
+    const modalObserver = new MutationObserver(syncOverlayVisibility);
+    modalObserver.observe(document.body, {
+      childList: true,
+      attributes: true,
+      attributeFilter: ["style"],
+    });
+
+    syncOverlayVisibility();
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
@@ -1551,6 +1637,12 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     return () => {
       themeObserver.disconnect();
+      modalObserver.disconnect();
+      if (gateTimerRef.current !== null) {
+        window.clearTimeout(gateTimerRef.current);
+        gateTimerRef.current = null;
+      }
+      swarmAudio.dispose();
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointerup", onPointerUp);
@@ -1570,18 +1662,25 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Public Controls
   const enterPortfolio = useCallback(
     (withSound: boolean) => {
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem(GATE_SESSION_KEY, "1");
-      }
+      if (gateClosingRef.current) return;
+      gateClosingRef.current = true;
+      safeSessionSet(GATE_SESSION_KEY, "1");
+
       if (withSound) {
-        swarmAudio.startMusic();
-        setMusicEnabled(true);
+        const started = swarmAudio.startMusic();
+        setMusicEnabled(started);
       } else {
         swarmAudio.stopMusic();
         setMusicEnabled(false);
       }
+
+      if (gateTimerRef.current !== null) {
+        window.clearTimeout(gateTimerRef.current);
+      }
       setGateClosing(true);
-      window.setTimeout(() => {
+      gateTimerRef.current = window.setTimeout(() => {
+        gateTimerRef.current = null;
+        gateClosingRef.current = false;
         setGateClosing(false);
         initializeBuildForCurrentPage(true);
       }, 360);
@@ -1590,13 +1689,21 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const skipGateToFinal = useCallback(() => {
+    if (gateClosingRef.current) return;
+    gateClosingRef.current = true;
+    safeSessionSet(GATE_SESSION_KEY, "1");
+    safeSessionSet(MODE_SESSION_KEY, "present");
     if (typeof window !== "undefined") {
-      window.sessionStorage.setItem(GATE_SESSION_KEY, "1");
-      window.sessionStorage.setItem(MODE_SESSION_KEY, "present");
       window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     }
+
+    if (gateTimerRef.current !== null) {
+      window.clearTimeout(gateTimerRef.current);
+    }
     setGateClosing(true);
-    window.setTimeout(() => {
+    gateTimerRef.current = window.setTimeout(() => {
+      gateTimerRef.current = null;
+      gateClosingRef.current = false;
       setGateClosing(false);
       cleanupBuildArtifacts();
       hideAllAgents();
@@ -1605,13 +1712,71 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }, 320);
   }, [cleanupBuildArtifacts, hideAllAgents]);
 
+  // Entrance Gate Modal Accessibility: inert background, auto-focus, focus trap, and Escape dismissal
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const backgroundRegions = Array.from(
+      document.querySelectorAll<HTMLElement>("header, main, footer, #swarm-finale-anchor"),
+    );
+
+    if (mode !== "gate") {
+      for (const el of backgroundRegions) {
+        el.removeAttribute("inert");
+        el.removeAttribute("aria-hidden");
+      }
+      return;
+    }
+
+    for (const el of backgroundRegions) {
+      el.setAttribute("inert", "");
+      el.setAttribute("aria-hidden", "true");
+    }
+
+    gateEnterBtnRef.current?.focus();
+
+    const onGateKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        skipGateToFinal();
+        return;
+      }
+
+      if (e.key === "Tab" && gateOverlayRef.current) {
+        const focusables = Array.from(
+          gateOverlayRef.current.querySelectorAll<HTMLElement>(
+            "button:not([disabled]), [href], [tabindex]:not([tabindex='-1'])",
+          ),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", onGateKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onGateKeyDown);
+      for (const el of backgroundRegions) {
+        el.removeAttribute("inert");
+        el.removeAttribute("aria-hidden");
+      }
+    };
+  }, [mode, skipGateToFinal]);
+
   const replayBuild = useCallback(() => {
     initializeBuildForCurrentPage(true);
   }, [initializeBuildForCurrentPage]);
 
   const viewFinalDesign = useCallback(() => {
+    safeSessionSet(MODE_SESSION_KEY, "present");
     if (typeof window !== "undefined") {
-      window.sessionStorage.setItem(MODE_SESSION_KEY, "present");
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
     cleanupBuildArtifacts();
@@ -1690,18 +1855,25 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       {/* Entrance Gate (First Visit Invitation) */}
       {mode === "gate" && (
-        <section
+        <dialog
+          open
+          ref={gateOverlayRef}
+          aria-modal="true"
+          aria-labelledby="swarm-gate-title"
+          data-swarm-gate-dialog="true"
           className={`${styles.gateOverlay} ${gateClosing ? styles.gateClosing : ""}`}
           data-swarm-ignore="true"
-          aria-label="Welcome to Binh Phan's Portfolio"
         >
           <div className={styles.gateContent}>
             <span className={styles.gateEyebrow}>PORTFOLIO</span>
-            <h1 className={styles.gateTitle}>{person.name}</h1>
+            <h1 id="swarm-gate-title" className={styles.gateTitle}>
+              {person.name}
+            </h1>
             <p className={styles.gateSubtitle}>
               Turn your sound on, sit back and watch this page design itself.
             </p>
             <button
+              ref={gateEnterBtnRef}
               type="button"
               onClick={() => enterPortfolio(true)}
               className={styles.gateEnterBtn}
@@ -1725,7 +1897,7 @@ export const SwarmProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               </button>
             </div>
           </div>
-        </section>
+        </dialog>
       )}
 
       {/* Unified Bottom-Right Floating HUD */}
